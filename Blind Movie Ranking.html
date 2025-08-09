@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Blind Ranking Tool — Exportable</title>
+
+<!-- html2canvas for JPG export -->
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    max-width: 980px;
+    margin: 34px auto;
+    background: #f3f6f9;
+    padding: 26px;
+    border-radius: 14px;
+    color: #263238;
+    box-shadow: 0 12px 36px rgba(9,20,30,0.06);
+  }
+
+  h2 { text-align:center; color:#17202a; margin-bottom:12px; font-weight:800; letter-spacing:0.2px; }
+  label { display:block; margin-bottom:8px; font-weight:700; color:#2b3b45; }
+
+  textarea {
+    width:100%; height:140px; padding:14px; border-radius:10px; border:1.5px solid #dbe6ef;
+    resize:vertical; font-size:1rem; background:white; transition:box-shadow .18s ease;
+    font-family:inherit;
+  }
+  textarea:focus { box-shadow:0 6px 18px rgba(41,128,185,0.08); outline:none; border-color:#2b8bd6; }
+
+  .controls { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin:16px 0 22px; }
+  button {
+    background:#2563eb; color:white; border:none; padding:10px 16px; border-radius:10px; cursor:pointer;
+    font-weight:700; min-width:140px; box-shadow:0 8px 18px rgba(37,99,235,0.16);
+  }
+  button.secondary { background:#475569; box-shadow:none; min-width:120px; }
+  button.ghost { background:transparent; color:#1f2937; border:1px solid #e6eef9; box-shadow:none; }
+  button.danger { background:#ef4444; }
+  button:disabled { background:#9aa4b2; cursor:not-allowed; box-shadow:none; }
+
+  #loadedBadge {
+    display:inline-block; padding:6px 10px; border-radius:999px; background:#eef2ff; color:#233876;
+    font-weight:700; margin-left:10px; font-size:.9rem;
+  }
+
+  #currentEntryCard {
+    background:white; border-radius:12px; padding:20px; box-shadow:0 8px 24px rgba(5,15,30,0.04);
+    margin-bottom:28px; text-align:center;
+  }
+  #currentEntry { font-weight:800; font-size:1.18rem; color:#0b2533; min-height:48px; margin-bottom:14px; }
+  #placeButtons { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+
+  .placeBtn { background:#10b981; border:none; color:white; padding:10px 14px; border-radius:9px; font-weight:700; cursor:pointer; box-shadow:0 6px 14px rgba(16,185,129,0.14); }
+  .placeBtn:disabled { background:#9fcbb3; cursor:not-allowed; box-shadow:none; }
+
+  h3 { text-align:center; margin:10px 0 16px; font-weight:800; color:#23323a; }
+
+  /* area we'll export includes the header + ranking container */
+  #exportArea {
+    padding: 20px;
+    border-radius:14px;
+    background: linear-gradient(180deg, #fff 0%, #fbfdff 100%);
+  }
+
+  .ranking {
+    display:grid;
+    grid-template-columns: repeat(auto-fit,minmax(150px,1fr));
+    gap:16px;
+    margin-top:12px;
+  }
+  .slot {
+    background: linear-gradient(180deg,#ffffff,#fbfcff);
+    border:2px solid #cbd5e1;
+    border-radius:12px;
+    padding:14px;
+    min-height:72px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    font-weight:800;
+    color:#475569;
+    transition:all .22s ease;
+    box-shadow: 0 6px 18px rgba(6,18,30,0.03);
+  }
+  .slot.locked {
+    background: linear-gradient(180deg,#e9fbe9,#e2f7ea);
+    border-color:#2ecc71;
+    color:#114c2f;
+    box-shadow:0 8px 20px rgba(46,204,113,0.12);
+  }
+
+  /* modal styles */
+  .modal-backdrop { position:fixed; inset:0; background:rgba(10,20,30,0.5); display:none; align-items:center; justify-content:center; z-index:2000; }
+  .modal { background:white; border-radius:12px; padding:18px; width:clamp(320px,60%,760px); box-shadow:0 10px 40px rgba(5,15,30,0.2); }
+  .modal h4 { margin:0 0 10px; font-weight:800; color:#142029; }
+
+  .saved-list-item {
+    display:grid; grid-template-columns:40px 1fr 160px 90px; gap:12px; align-items:center; padding:8px 6px; border-radius:8px;
+  }
+  .small-x { background:#ff6b6b; color:white; width:34px; height:34px; display:flex; align-items:center; justify-content:center; border-radius:8px; cursor:pointer; font-weight:800; }
+  .small-x.shift { background:#b91c1c; }
+  .list-name { font-weight:800; color:#102027; }
+  .list-meta { font-size:.85rem; color:#3b5566; }
+
+  .modal-footer { display:flex; gap:10px; justify-content:flex-end; margin-top:12px; }
+
+  /* responsive */
+  @media (max-width:540px) {
+    button { min-width:110px; padding:9px 12px; }
+    .saved-list-item { grid-template-columns:36px 1fr 100px 70px; gap:8px; }
+  }
+</style>
+</head>
+<body>
+
+<h2>Blind Ranking Tool</h2>
+
+<label for="entriesInput">Entries (one per line) <span id="loadedBadge" style="display:none"></span></label>
+<textarea id="entriesInput" placeholder="Paste or type your entries here..."></textarea>
+
+<div class="controls">
+  <button id="shuffleBtn">Shuffle Entries & Start</button>
+  <button id="resetRankingBtn" class="secondary">Reset Ranking</button>
+  <button id="resetEntriesBtn" class="secondary">Clear Entries</button>
+  <button id="saveListBtn">Save List</button>
+  <button id="openSavedBtn" class="secondary">Saved Lists</button>
+  <button id="exportJpgBtn" class="ghost" style="display:none">Export Ranking as JPG</button>
+</div>
+
+<!-- The export area encloses the header + ranking so it looks nice in JPG -->
+<div id="exportArea">
+  <div id="currentEntryCard">
+    <div id="currentEntry"></div>
+    <div id="placeButtons"></div>
+  </div>
+
+  <h3>Ranking (1 - 10)</h3>
+  <div class="ranking" id="rankingSlots"></div>
+</div>
+
+<!-- Save modal -->
+<div id="saveModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h4 id="saveModalTitle">Save list</h4>
+    <div style="margin-bottom:10px;">
+      <label for="saveName">List name</label>
+      <input id="saveName" style="width:100%; padding:10px; border-radius:8px; border:1.2px solid #d0d7de" />
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button id="saveAsNewBtn">Save as new</button>
+      <button id="updateExistingBtn" class="secondary">Update existing</button>
+      <button id="cancelSaveBtn" class="secondary">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Saved lists modal -->
+<div id="listsModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h4>Saved lists</h4>
+    <div id="savedListsContainer" style="max-height:48vh; overflow:auto; margin-top:10px;"></div>
+    <div class="modal-footer">
+      <button id="closeListsBtn" class="secondary">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete confirm modal -->
+<div id="deleteModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h4>Delete list?</h4>
+    <div id="deleteModalText" style="margin:10px 0 0; color:#344148">Are you sure you want to delete this list?</div>
+    <div class="modal-footer">
+      <button id="confirmDeleteBtn" class="danger">Yes, delete</button>
+      <button id="cancelDeleteBtn" class="secondary">No</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* -------------------------
+   App state & constants
+   ------------------------- */
+const entriesInput = document.getElementById('entriesInput');
+const shuffleBtn = document.getElementById('shuffleBtn');
+const resetRankingBtn = document.getElementById('resetRankingBtn');
+const resetEntriesBtn = document.getElementById('resetEntriesBtn');
+const currentEntryEl = document.getElementById('currentEntry');
+const placeButtonsEl = document.getElementById('placeButtons');
+const rankingSlots = document.getElementById('rankingSlots');
+const loadedBadge = document.getElementById('loadedBadge');
+const exportJpgBtn = document.getElementById('exportJpgBtn');
+
+const saveListBtn = document.getElementById('saveListBtn');
+const openSavedBtn = document.getElementById('openSavedBtn');
+const saveModal = document.getElementById('saveModal');
+const saveNameInput = document.getElementById('saveName');
+const saveAsNewBtn = document.getElementById('saveAsNewBtn');
+const updateExistingBtn = document.getElementById('updateExistingBtn');
+const cancelSaveBtn = document.getElementById('cancelSaveBtn');
+
+const listsModal = document.getElementById('listsModal');
+const savedListsContainer = document.getElementById('savedListsContainer');
+const closeListsBtn = document.getElementById('closeListsBtn');
+
+const deleteModal = document.getElementById('deleteModal');
+const deleteModalText = document.getElementById('deleteModalText');
+const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
+
+const exportArea = document.getElementById('exportArea');
+
+const STORAGE_KEY = 'blind_ranking_saved_lists_v1';
+
+let allEntries = [];
+let shuffledEntries = [];
+let currentIndex = -1;
+let ranking = new Array(10).fill(null);
+let placedEntries = new Set();
+let placedCount = 0;
+
+let savedLists = [];
+let loadedListId = null;
+let loadedListContent = '';
+let pendingDeleteId = null;
+
+/* -------------------------
+   Utility functions
+   ------------------------- */
+function loadSavedLists() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    savedLists = raw ? JSON.parse(raw) : [];
+  } catch (e) { console.error(e); savedLists = []; }
+}
+function persistSavedLists() { localStorage.setItem(STORAGE_KEY, JSON.stringify(savedLists)); }
+function findSavedList(id) { return savedLists.find(s => s.id === id); }
+
+function shuffleArray(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+}
+
+/* -------------------------
+   Ranking UI
+   ------------------------- */
+function initRankingSlots() {
+  rankingSlots.innerHTML = '';
+  for (let i = 0; i < 10; i++) {
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    slot.dataset.index = i;
+    slot.textContent = `${i+1}: [empty]`;
+    rankingSlots.appendChild(slot);
+  }
+}
+function updateRankingSlots() {
+  for (let i = 0; i < 10; i++) {
+    const slot = rankingSlots.children[i];
+    if (ranking[i]) {
+      slot.classList.add('locked');
+      slot.textContent = `${i+1}: ${ranking[i]}`;
+    } else {
+      slot.classList.remove('locked');
+      slot.textContent = `${i+1}: [empty]`;
+    }
+  }
+  // show/hide export button when 10 placed
+  exportJpgBtn.style.display = (placedCount === 10) ? 'inline-block' : 'none';
+}
+
+/* -------------------------
+   Show current entry and placement behavior (AUTO advance)
+   ------------------------- */
+function showCurrentEntry() {
+  // Skip entries that were placed already
+  while (currentIndex < shuffledEntries.length && placedEntries.has(shuffledEntries[currentIndex])) {
+    currentIndex++;
+  }
+
+  // If we've filled 10, stop entirely
+  if (placedCount >= 10) {
+    currentEntryEl.textContent = 'Ranking complete — you placed all 10 entries.';
+    placeButtonsEl.innerHTML = '';
+    return;
+  }
+
+  // No more entries in shuffled list
+  if (currentIndex >= shuffledEntries.length || shuffledEntries.length === 0) {
+    currentEntryEl.textContent = 'No more entries to show.';
+    placeButtonsEl.innerHTML = '';
+    return;
+  }
+
+  const entry = shuffledEntries[currentIndex];
+  currentEntryEl.textContent = `Place this entry: "${entry}"`;
+  placeButtonsEl.innerHTML = '';
+
+  // Build buttons for free slots
+  for (let i = 0; i < 10; i++) {
+    if (!ranking[i]) {
+      const b = document.createElement('button');
+      b.className = 'placeBtn';
+      b.textContent = `Place at #${i+1}`;
+      b.addEventListener('click', () => {
+        // place immediately
+        ranking[i] = entry;
+        placedEntries.add(entry);
+        placedCount++;
+        updateRankingSlots();
+
+        // After placement, auto-advance:
+        // If we've placed 10 -> stop
+        if (placedCount >= 10) {
+          currentEntryEl.textContent = 'Ranking complete — you placed all 10 entries.';
+          placeButtonsEl.innerHTML = '';
+          currentIndex = shuffledEntries.length; // force end
+          updateRankingSlots();
+          return;
+        }
+
+        // Advance to next unplaced entry
+        currentIndex++;
+        // skip any that are already placed
+        while (currentIndex < shuffledEntries.length && placedEntries.has(shuffledEntries[currentIndex])) {
+          currentIndex++;
+        }
+        // show next or end if none
+        showCurrentEntry();
+      });
+      placeButtonsEl.appendChild(b);
+    }
+  }
+}
+
+/* -------------------------
+   Controls
+   ------------------------- */
+shuffleBtn.addEventListener('click', () => {
+  const raw = entriesInput.value.trim();
+  if (!raw) { alert('Please enter some entries first.'); return; }
+  allEntries = raw.split('\n').map(s => s.trim()).filter(Boolean);
+  if (allEntries.length === 0) { alert('Please enter valid entries.'); return; }
+  shuffledEntries = [...allEntries];
+  shuffleArray(shuffledEntries);
+  currentIndex = 0;
+  ranking = new Array(10).fill(null);
+  placedEntries.clear();
+  placedCount = 0;
+
+  updateRankingSlots();
+  showCurrentEntry();
+});
+
+resetRankingBtn.addEventListener('click', () => {
+  ranking = new Array(10).fill(null);
+  placedEntries.clear();
+  placedCount = 0;
+  currentIndex = 0;
+  updateRankingSlots();
+  placeButtonsEl.innerHTML = '';
+  currentEntryEl.textContent = '';
+  exportJpgBtn.style.display = 'none';
+});
+
+resetEntriesBtn.addEventListener('click', () => {
+  entriesInput.value = '';
+  allEntries = [];
+  shuffledEntries = [];
+  ranking = new Array(10).fill(null);
+  placedEntries.clear();
+  placedCount = 0;
+  currentIndex = -1;
+  loadedListId = null;
+  loadedListContent = '';
+  updateRankingSlots();
+  placeButtonsEl.innerHTML = '';
+  currentEntryEl.textContent = '';
+  updateLoadedBadge();
+  exportJpgBtn.style.display = 'none';
+});
+
+/* -------------------------
+   Saved lists logic (localStorage)
+   ------------------------- */
+function updateLoadedBadge() {
+  if (loadedListId) {
+    const item = findSavedList(loadedListId);
+    if (item) {
+      loadedBadge.style.display = 'inline-block';
+      loadedBadge.textContent = item.name || 'Loaded';
+      return;
+    }
+  }
+  loadedBadge.style.display = 'none';
+  loadedBadge.textContent = '';
+}
+
+openSavedBtn.addEventListener('click', () => {
+  renderSavedLists();
+  listsModal.style.display = 'flex';
+});
+closeListsBtn.addEventListener('click', () => listsModal.style.display = 'none');
+
+function renderSavedLists() {
+  loadSavedLists();
+  savedListsContainer.innerHTML = '';
+  if (savedLists.length === 0) {
+    savedListsContainer.innerHTML = '<div style="padding:12px;color:#3b5566">No saved lists yet.</div>';
+    return;
+  }
+  savedLists.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'saved-list-item';
+
+    const xBtn = document.createElement('div');
+    xBtn.className = 'small-x';
+    xBtn.textContent = 'X';
+    xBtn.title = 'Delete list (shift-click to delete without confirmation)';
+    xBtn.addEventListener('click', (ev) => {
+      if (ev.shiftKey) {
+        // immediate delete
+        deleteSavedList(item.id, true);
+        renderSavedLists();
+        return;
+      }
+      pendingDeleteId = item.id;
+      deleteModalText.textContent = `Delete "${item.name}"? This action cannot be undone.`;
+      deleteModal.style.display = 'flex';
+    });
+
+    const nameDiv = document.createElement('div');
+    nameDiv.className = 'list-name';
+    nameDiv.textContent = item.name;
+
+    const metaDiv = document.createElement('div');
+    metaDiv.className = 'list-meta';
+    const created = new Date(item.createdAt || 0);
+    const count = (item.content || '').split('\n').filter(Boolean).length;
+    metaDiv.textContent = `${created.toLocaleString()} • ${count} entries`;
+
+    const rightWrap = document.createElement('div');
+    rightWrap.style.display = 'flex';
+    rightWrap.style.gap = '8px';
+    rightWrap.style.justifyContent = 'flex-end';
+
+    const loadBtn = document.createElement('button');
+    loadBtn.className = 'secondary';
+    loadBtn.textContent = 'Load';
+    loadBtn.addEventListener('click', () => {
+      entriesInput.value = item.content;
+      loadedListId = item.id;
+      loadedListContent = item.content;
+      updateLoadedBadge();
+      listsModal.style.display = 'none';
+    });
+
+    rightWrap.appendChild(loadBtn);
+
+    row.appendChild(xBtn);
+    row.appendChild(nameDiv);
+    row.appendChild(metaDiv);
+    row.appendChild(rightWrap);
+
+    savedListsContainer.appendChild(row);
+  });
+}
+
+function deleteSavedList(id, immediate=false) {
+  loadSavedLists();
+  const idx = savedLists.findIndex(s => s.id === id);
+  if (idx === -1) return;
+  savedLists.splice(idx, 1);
+  persistSavedLists();
+  if (loadedListId === id) {
+    loadedListId = null; loadedListContent = ''; updateLoadedBadge();
+  }
+}
+
+confirmDeleteBtn.addEventListener('click', () => {
+  if (pendingDeleteId) deleteSavedList(pendingDeleteId, false);
+  pendingDeleteId = null;
+  deleteModal.style.display = 'none';
+  renderSavedLists();
+});
+cancelDeleteBtn.addEventListener('click', () => { pendingDeleteId = null; deleteModal.style.display = 'none'; });
+
+/* -------------------------
+   Save flow: Save as new or Update existing
+   ------------------------- */
+saveListBtn.addEventListener('click', () => {
+  const content = entriesInput.value.trim();
+  if (!content) { alert('Nothing to save — entries are empty.'); return; }
+
+  loadSavedLists();
+  if (!loadedListId) {
+    openSaveModal({ mode: 'new' });
+    return;
+  }
+  if (content === (loadedListContent || '')) {
+    if (!confirm('No changes detected versus the loaded list. Do you still want to update it?')) return;
+    updateExistingSavedList(loadedListId, content, true);
+    alert('Existing list updated.');
+    return;
+  }
+  // changes exist
+  openSaveModal({ mode: 'choose', prefillId: loadedListId });
+});
+
+function openSaveModal({ mode = 'new', prefillId = null } = {}) {
+  loadSavedLists();
+  if (mode === 'choose' && prefillId) {
+    const list = findSavedList(prefillId);
+    document.getElementById('saveModalTitle').textContent = `Save changes to "${list.name}"?`;
+    saveNameInput.value = list.name || '';
+    updateExistingBtn.style.display = 'inline-block';
+    saveAsNewBtn.style.display = 'inline-block';
+  } else {
+    document.getElementById('saveModalTitle').textContent = 'Save new list';
+    saveNameInput.value = '';
+    updateExistingBtn.style.display = 'none';
+    saveAsNewBtn.style.display = 'inline-block';
+  }
+  saveModal.style.display = 'flex';
+  setTimeout(() => saveNameInput.focus(), 60);
+}
+
+cancelSaveBtn.addEventListener('click', () => saveModal.style.display = 'none');
+
+saveAsNewBtn.addEventListener('click', () => {
+  const name = (saveNameInput.value || '').trim();
+  if (!name) { alert('Please provide a name for the list.'); saveNameInput.focus(); return; }
+  const content = entriesInput.value.trim();
+  const newId = `${Date.now()}_${Math.random().toString(36).slice(2,9)}`;
+  loadSavedLists();
+  savedLists.unshift({ id: newId, name, content, createdAt: Date.now() });
+  persistSavedLists();
+  loadedListId = newId; loadedListContent = content;
+  updateLoadedBadge();
+  saveModal.style.display = 'none';
+  alert('Saved as new list.');
+});
+
+updateExistingBtn.addEventListener('click', () => {
+  const name = (saveNameInput.value || '').trim();
+  if (!name) { alert('Please provide a name for the list.'); saveNameInput.focus(); return; }
+  const content = entriesInput.value.trim();
+  const id = loadedListId;
+  if (!id) { alert('No loaded list to update.'); saveModal.style.display = 'none'; return; }
+  updateExistingSavedList(id, content, false, name);
+  saveModal.style.display = 'none';
+  alert('Existing list updated.');
+});
+
+function updateExistingSavedList(id, newContent, silent=false, newName=null) {
+  loadSavedLists();
+  const item = findSavedList(id);
+  if (!item) {
+    if (!silent) alert('Could not find the saved list to update.');
+    return;
+  }
+  item.content = newContent;
+  if (newName) item.name = newName;
+  item.updatedAt = Date.now();
+  persistSavedLists();
+  loadedListContent = newContent;
+  updateLoadedBadge();
+}
+
+/* close modal when clicking outside */
+document.querySelectorAll('.modal-backdrop').forEach(back => {
+  back.addEventListener('click', (ev) => {
+    if (ev.target === back) back.style.display = 'none';
+  });
+});
+
+/* -------------------------
+   Export ranking as JPG (html2canvas)
+   ------------------------- */
+exportJpgBtn.addEventListener('click', () => {
+  // ensure exactly what's in rankingSlots (rendered) is captured
+  const filename = `ranking_${new Date().toISOString().replace(/[:.]/g,'-')}.jpg`;
+  // temporarily increase pixel density for better quality
+  html2canvas(exportArea, { scale: 2, useCORS: true }).then(canvas => {
+    // convert to JPEG and download
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = canvas.toDataURL('image/jpeg', 0.92);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }).catch(err => {
+    console.error(err);
+    alert('Failed to export image.');
+  });
+});
+
+/* -------------------------
+   Init
+   ------------------------- */
+loadSavedLists();
+initRankingSlots();
+updateRankingSlots();
+updateLoadedBadge();
+
+</script>
+</body>
+</html>
